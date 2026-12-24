@@ -16,7 +16,7 @@ export function createApp(db: Database.Database) {
   const app = express()
   app.disable('x-powered-by')
   app.use(express.json())
-  app.use(express.urlencoded()) // Preserve Express 4's nested form default.
+  app.use(express.urlencoded({ extended: true }))
 
   app.get('/products', (_, res) => {
     res.json(db.prepare('SELECT * FROM products ORDER BY id').all())
@@ -47,14 +47,13 @@ export function createApp(db: Database.Database) {
   })
 
   app.post('/orders', (req, res) => {
-    const { item } = req.body
+    const { item } = req.body ?? {}
     const product = positive(item?.productId)
     const qty = positive(item?.qty)
     if (!product || !qty) return res.status(400).json({ error: 'invalid item' })
     const order = place(res.locals.owner, product, qty)
     if (!order) return res.status(409).json({ error: 'unavailable' })
-    // @ts-expect-error Express 4 runtime supports the deprecated status argument.
-    return res.json(order, 201)
+    return res.status(201).json(order)
   })
   app.get('/orders/:id', (req, res) => {
     const order = lookup.get(positive(req.params.id), res.locals.owner)
@@ -70,8 +69,7 @@ export function createApp(db: Database.Database) {
     db.prepare('UPDATE products SET stock = stock + ? WHERE id = ?').run(order.qty, order.product_id)
     return 204
   })
-  // @ts-expect-error Express 4 runtime still exposes the deprecated alias.
-  app.del('/orders/:id', (req: express.Request, res: express.Response) => {
+  app.delete('/orders/:id', (req: express.Request, res: express.Response) => {
     const status = cancel.immediate(positive(req.params.id), res.locals.owner)
     if (status === 204) return res.status(status).end()
     return res.status(status).json({ error: status === 404 ? 'not found' : 'already cancelled' })
